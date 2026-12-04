@@ -185,4 +185,4 @@ Only claim features that pass reproducible tests and can be demonstrated from a 
 
 ## License
 
-**No license has been selected yet.** The author retains rights until a license is chosen. Adding a permissive open-source license should be an explicit repository-owner decision.
+[MIT](LICENSE) © 2026 Poojana Kaveesh Sellahewa.
