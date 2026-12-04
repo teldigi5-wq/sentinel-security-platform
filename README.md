@@ -1,4 +1,16 @@
+<div align="center">
+
 # SENTINEL — Evidence-Driven Security Operations
+
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Pydantic-009688?logo=fastapi&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-operator_dashboard-000000?logo=nextdotjs&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-local_first-003B57?logo=sqlite&logoColor=white)
+![Status](https://img.shields.io/badge/status-pre--production_v0.1.0-orange)
+
+[Architecture](#architecture) · [Quick start](#quick-start--linuxmacos-python-311-nodejs-22) · [Challenges](#engineering-challenges-and-how-we-solved-them) · [Roadmap](#roadmap) · [Limits](#security-and-operational-limits)
+
+</div>
 
 **Standalone · Local-first · Zero mandatory paid subscriptions · Pre-production v0.1.0**
 
@@ -24,21 +36,17 @@ SENTINEL explores how security telemetry, deterministic rules, traceable inciden
 
 ## Architecture
 
-```text
-Lab event emitter (future: approved endpoints / sensors)
-   │ signed timestamp + unique nonce + payload HMAC
-   ▼
-FastAPI signed event ingestion ──► schema validation and bounded payloads
-   │
-   ▼
-SQLite (default) / PostgreSQL (optional future target)
-   │
-   ├── Security events
-   ├── Deterministic detection → Alerts → Evidence links
-   └── HMAC-chained local audit records
-   │
-   ▼
-Authenticated read-only APIs ◄── Next.js operator dashboard
+```mermaid
+flowchart TD
+    S[Lab sensor / event emitter<br/>future: approved endpoints] -->|timestamp + 32-hex nonce + body SHA-256<br/>HMAC-SHA256 signature| I[FastAPI signed ingestion<br/>schema validation · bounded payloads · replay check]
+    I --> DB[(SQLite default<br/>PostgreSQL optional)]
+    DB --> E[Security events]
+    E --> D[Deterministic detection rules<br/>login bursts · network denials · malware IOC · denied elevation]
+    D --> A[Alerts → evidence links]
+    E & A --> AU[HMAC-chained local audit]
+    DB --> R[Bearer-protected read-only APIs]
+    R --> UI[Next.js operator dashboard]
+    AU --> INT[/audit/integrity check/]
 ```
 
 Full rationale: [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [Security policy](SECURITY.md)
@@ -112,6 +120,49 @@ Tests use isolated temporary SQLite databases and random event nonces. They requ
 
 Sensor signing algorithm: `HMAC_SHA256(sensor_secret, UTF8(sensor_id + "\\n" + unix_seconds + "\\n" + hex_32_nonce + "\\n" + SHA256_HEX(raw_body)))`, hex-encoded lowercase. Header names: `X-Sentinel-Sensor`, `X-Sentinel-Timestamp`, `X-Sentinel-Nonce`, `X-Sentinel-Signature`. Clock tolerance ±120 seconds. Payload limit 8 KiB. Sender identifiers are enrolled through private environment configuration in v0.1.
 
+## Engineering challenges and how we solved them
+
+| # | Challenge | How we solved it |
+| --- | --- | --- |
+| 1 | **Forged or replayed sensor events** | Each request is signed with HMAC-SHA256 over the sensor ID, timestamp, a unique nonce and the body hash. Nonces are retained (backup-gated and audited) to block replay, and sensors are **pinned to approved assets**. |
+| 2 | **Tampered evidence being trusted silently** | Persisted event payloads are bound into the **signed audit chain**, and the API **fails closed at startup** when it detects compromised evidence. Tests cover alert tampering and broken evidence links. |
+| 3 | **Ingestion flooding and scan abuse** | A rate bound on sensor ingest, plus scan concurrency limits and a rolling request budget for integrity scans. |
+| 4 | **Not knowing when a sensor went quiet** | Signed heartbeats and gap-aware sensor coverage reporting. |
+| 5 | **Exporting evidence without destroying it** | A non-destructive, **sealed** evidence export with integrity tests. |
+| 6 | **Running safely as a Linux service** | A hardened systemd unit with a private signing-key file, qualified in CI with the **real systemd parser**, plus an offline host preflight and an isolated recovery drill. |
+| 7 | **Supply-chain trust** | Pinned GitHub Actions, reviewed Python 3.12 constraints, a committed frontend lockfile with verified checksums, and online dependency audits as required jobs (including a patched PostCSS). |
+| 8 | **A dashboard that only looked like it worked** | Real Chromium tests for roles, login, mobile layout and genuine keyboard activation against the real FastAPI contract. |
+
+## Branches and development workflow
+
+Work is versioned per increment (`…-v009` to `…-v034`):
+
+| Prefix | Purpose |
+| --- | --- |
+| `feature/*` | Sensor enrolment, heartbeats, systemd service, evidence export, rate bounds |
+| `security/*` | Integrity probes, scan admission, dependency audits |
+| `test/*` | Browser contracts, Linux host qualification, release candidates |
+| `fix/*`, `chore/*`, `ci/*` | Fail-closed fixes, supply-chain constraints, CI gates |
+| `diag/*` | Temporary diagnostics (deleted after use) |
+
+## Roadmap
+
+**Done (on main or in versioned branches)**
+- [x] Signed ingestion, replay resistance and deterministic detections
+- [x] Alert-to-evidence correlation and an HMAC-chained audit
+- [x] Sensor heartbeats, asset pinning, sealed export, hardened systemd service
+- [x] Real-browser dashboard tests and supply-chain gates
+
+**Next**
+- [ ] Merge the v0.9 to v0.34 increments into `main` as one qualified release
+- [ ] Wazuh and Suricata adapters with real agent enrolment
+- [ ] OIDC and MFA operator access with tenant-aware isolation
+
+**Later**
+- [ ] Evidence graph and threat-intelligence enrichment
+- [ ] Resource-bounded local AI analyst (advisory only)
+- [ ] Approved defensive controls with audited rollback
+
 ## Technology choices
 
 - **Next.js / React / TypeScript**, bespoke editorial-dark design system and Lucide icons.
@@ -134,4 +185,4 @@ Only claim features that pass reproducible tests and can be demonstrated from a 
 
 ## License
 
-**No license has been selected yet.** The author retains rights until a license is chosen. Adding a permissive open-source license should be an explicit repository-owner decision.
+[MIT](LICENSE) © 2026 Poojana Kaveesh Sellahewa.
